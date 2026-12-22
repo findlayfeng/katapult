@@ -9,6 +9,10 @@
 #include "generic/usb_cdc.h" // usb_fill_serial
 #include "generic/usbstd.h" // usb_string_descriptor
 #include "sched.h" // DECL_INIT
+#if CONFIG_MUX_SERIAL
+#include "generic/chipid_uuid.h" // chipid_uuid
+#include "mux.h" // mux_set_uuid, MUX_UUID_LEN
+#endif
 
 // IAP interface
 #define IAP_LOCATION        0x1fff1ff1
@@ -30,7 +34,10 @@ usbserial_get_serialid(void)
 void
 chipid_init(void)
 {
-    if (!CONFIG_USB_SERIAL_NUMBER_CHIPID)
+    // The two consumers of the IAP read: the USB serial number, and the
+    // identity a serial mux build answers a scan with (this arch has no CAN, so
+    // there is no third one).
+    if (!(CONFIG_USB_SERIAL_NUMBER_CHIPID || CONFIG_MUX_SERIAL))
         return;
 
     uint32_t iap_cmd_uid[5] = {IAP_CMD_READ_UID, 0, 0, 0, 0};
@@ -40,7 +47,15 @@ chipid_init(void)
     iap_entry(iap_cmd_uid, iap_resp);
     irq_enable();
 
-    usb_fill_serial(&cdc_chipid.desc, ARRAY_SIZE(cdc_chipid.data)
-                    , &iap_resp[1]);
+    if (CONFIG_USB_SERIAL_NUMBER_CHIPID)
+        usb_fill_serial(&cdc_chipid.desc, ARRAY_SIZE(cdc_chipid.data)
+                        , &iap_resp[1]);
+#if CONFIG_MUX_SERIAL
+    {
+        uint8_t uuid[MUX_UUID_LEN];
+        chipid_uuid(uuid, (void*)&iap_resp[1], IAP_UID_LEN);
+        mux_set_uuid(uuid);
+    }
+#endif
 }
 DECL_INIT(chipid_init);
