@@ -82,7 +82,11 @@ command_dispatch(uint8_t *buf, uint_fast8_t msglen)
             command_complete(data);
             break;
         case CMD_GET_CANBUS_ID:
-            if (CONFIG_CANSERIAL) {
+            // The identity question: a bus answers it from its CAN console
+            // (generic/canserial.c), a serial-mux build from the mux
+            // (src/mux.c) - one six-byte identity either way. A build with
+            // neither has nothing to say and NACKs it below.
+            if (CONFIG_CANSERIAL || CONFIG_MUX_SERIAL) {
                 command_get_canbus_id(data);
                 break;
             }

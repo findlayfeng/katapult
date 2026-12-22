@@ -172,13 +172,16 @@ canhw_set_filter(uint32_t id)
     can_filter(0, CANBUS_ID_ADMIN);
     can_filter(1, id);
     can_filter(2, id + 1);
+    // The addressed admin channel (generic/canserial.h): every device hears it,
+    // whatever node id it holds - the frame's first data byte names the device.
+    can_filter(3, CANBUS_ID_ADMIN_UNICAST);
 
 #if CONFIG_MACH_STM32G0 || CONFIG_MACH_STM32G4
-    SOC_CAN->RXGFC = ((id ? 3 : 1) << FDCAN_RXGFC_LSS_Pos
+    SOC_CAN->RXGFC = ((id ? 4 : 2) << FDCAN_RXGFC_LSS_Pos
                       | 0x02 << FDCAN_RXGFC_ANFS_Pos);
 #elif CONFIG_MACH_STM32H7
     uint32_t flssa = (uint32_t)MSG_RAM.FLS - SRAMCAN_BASE;
-    SOC_CAN->SIDFC = flssa | ((id ? 3 : 1) << FDCAN_SIDFC_LSS_Pos);
+    SOC_CAN->SIDFC = flssa | ((id ? 4 : 2) << FDCAN_SIDFC_LSS_Pos);
     SOC_CAN->GFC = 0x02 << FDCAN_GFC_ANFS_Pos;
 #endif
 

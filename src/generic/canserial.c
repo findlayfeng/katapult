@@ -12,8 +12,8 @@
 #include "board/misc.h" // console_sendf
 #include "canbus.h" // canbus_send
 #include "canserial.h" // canserial_notify_tx
+#include "chipid_uuid.h" // chipid_uuid
 #include "command.h" // DECL_CONSTANT
-#include "fasthash.h" // fasthash64
 #include "sched.h" // sched_wake_task
 
 #define CANBUS_UUID_LEN 6
@@ -145,6 +145,10 @@ can_process_query_unassigned(struct canbus_msg *msg)
 {
     if (CanData.assigned_id)
         return;
+    // Eight data bytes exactly - the response byte, six uuid bytes, the
+    // application byte - which is the whole frame a classic CAN carries. That is
+    // also why the application byte cannot be dropped: it is what names the
+    // firmware a scan found (mux.h MUX_APP_CANBOOT).
     struct canbus_msg send;
     send.id = CANBUS_ID_ADMIN_RESP;
     send.dlc = 8;
@@ -178,6 +182,12 @@ can_process_set_canboot_nodeid(struct canbus_msg *msg)
 {
     if (msg->dlc < 8)
         return;
+    // A node id the wire cannot address is not adopted: id 0 is "no id" (the
+    // arb it would decode to, 0x100, names no node), so an assignment that names
+    // it leaves this device unassigned rather than half-named. The serial mux
+    // rules the same byte out the same way (src/mux.c mux_arb_id).
+    if (!msg->data[7])
+        return;
     uint32_t newid = can_decode_nodeid(msg->data[7]);
     if (can_check_uuid(msg)) {
         if (newid != CanData.assigned_id) {
@@ -208,6 +218,15 @@ can_process_admin(struct canbus_msg *msg)
     }
 }
 
+// The addressed channel is received and never answered on this carrier: the
+// pointed scan's answer is `[answering id][0x20][uuid][app]`, nine bytes, and a
+// classic CAN frame carries eight (`struct canbus_msg.data`, CANMSG_DATA_LEN), so
+// there is no room for the id byte on top of the scan answer above. On a bus the
+// scan is therefore the broadcast one, which is what it has always been: this
+// firmware never answered a pointed scan on the device data channel either, so
+// nothing that used to work stops working. On a serial path the mux answers it
+// (mux.c mux_unicast_unit), where an admin frame holds 64 bytes.
+
 
 /****************************************************************
  * CAN packet reading
@@ -235,7 +254,7 @@ canserial_process_data(struct canbus_msg *msg)
         memcpy(&CanData.receive_buf[rpos], msg->data, len);
         CanData.receive_pos = rpos + len;
         canserial_notify_rx();
-    } else if (id == CANBUS_ID_ADMIN
+    } else if (id == CANBUS_ID_ADMIN || id == CANBUS_ID_ADMIN_UNICAST
                || (CanData.assigned_id && id == CanData.assigned_id + 1)) {
         // Add to admin command queue
         uint32_t pushp = CanData.admin_push_pos;
@@ -296,6 +315,16 @@ canserial_rx_task(void)
             can_id_conflict();
         else if (id == CANBUS_ID_ADMIN)
             can_process_admin(msg);
+        // CANBUS_ID_ADMIN_UNICAST is queued and dropped here, deliberately: the
+        // channel is received (the filter takes it, so it is not lost at the
+        // hardware) and this carrier has nothing to answer on it - see the note
+        // above can_process_admin. It must not reach can_process_admin, whose
+        // first data byte would be the target id rather than a command.
+        //
+        // CANBUS_ID_ADMIN_UNICAST_RESP is not queued at all: every device sends
+        // its answer under that one id, so one heard there is somebody else's and
+        // says nothing about a collision - the `assigned_id + 1` rule above must
+        // not be extended to it.
         CanData.admin_pull_pos = pullp + 1;
     }
 
@@ -328,8 +357,7 @@ command_get_canbus_id(uint32_t *args)
 void
 canserial_set_uuid(uint8_t *raw_uuid, uint32_t raw_uuid_len)
 {
-    uint64_t hash = fasthash64(raw_uuid, raw_uuid_len, 0xA16231A7);
-    memcpy(CanData.uuid, &hash, sizeof(CanData.uuid));
+    chipid_uuid(CanData.uuid, raw_uuid, raw_uuid_len);
     canserial_notify_rx();
 }
 

@@ -153,6 +153,11 @@ canhw_set_filter(uint32_t id)
         fcan->sFilterRegister[1].FR2 = mask;
         fcan->sFilterRegister[2].FR1 = id << CAN_RI0R_STID_Pos;
         fcan->sFilterRegister[2].FR2 = mask;
+        // The addressed admin channel (generic/canserial.h): every device has to
+        // hear it, whatever node id it holds - the frame's first data byte is
+        // what names the device.
+        fcan->sFilterRegister[3].FR1 = CANBUS_ID_ADMIN_UNICAST << CAN_RI0R_STID_Pos;
+        fcan->sFilterRegister[3].FR2 = mask;
     } else {
         fcan->sFilterRegister[0].FR1 = 0;
         fcan->sFilterRegister[0].FR2 = 0;
@@ -160,10 +165,14 @@ canhw_set_filter(uint32_t id)
     }
 
     /* 32-bit scale for the filter */
-    fcan->FS1R = (1<<0) | (1<<1) | (1<<2);
+    fcan->FS1R = (1<<0) | (1<<1) | (1<<2) | (1<<3);
 
-    /* Filter activation */
-    fcan->FA1R = (1<<0) | (id ? (1<<1) | (1<<2) : 0);
+    /* Filter activation: the two admin banks are always on once there is a
+       filter at all, the data banks only once this device has an id. */
+    if (CONFIG_CANBUS_FILTER)
+        fcan->FA1R = (1<<0) | (1<<3) | (id ? (1<<1) | (1<<2) : 0);
+    else
+        fcan->FA1R = (1<<0);
     /* Leave the initialisation mode for the filter */
     fcan->FMR = fmr & ~CAN_FMR_FINIT;
 }
