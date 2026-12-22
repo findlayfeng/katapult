@@ -17,3 +17,10 @@ for TARGET in test/configs/*.config ; do
     echo "=============== Finished $TARGET"
     echo "::endgroup::"
 done
+
+echo "::group::=============== Test console receive C units"
+set -x
+make -C test/c clean
+make -C test/c
+set +x
+echo "::endgroup::"
