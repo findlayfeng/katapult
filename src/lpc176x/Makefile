@@ -21,6 +21,9 @@ src-y += generic/armcm_canboot.c $(mcu-y)
 src-$(CONFIG_USBSERIAL) += lpc176x/usbserial.c lpc176x/chipid.c
 src-$(CONFIG_USBSERIAL) += generic/usb_cdc.c
 src-$(CONFIG_SERIAL) += lpc176x/serial.c generic/serial_irq.c
+# The identity a serial mux build answers a scan with: that build is not a USB
+# build, so its chipid.c is asked for here.
+src-$(CONFIG_MUX_SERIAL) += lpc176x/chipid.c
 
 BUILDBINARY_FLAGS = -l
 

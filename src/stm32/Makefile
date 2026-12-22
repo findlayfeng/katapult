@@ -58,6 +58,9 @@ canbus-src-y := generic/canserial.c ../lib/fast-hash/fasthash.c
 canbus-src-$(CONFIG_HAVE_STM32_CANBUS) += stm32/can.c
 canbus-src-$(CONFIG_HAVE_STM32_FDCANBUS) += stm32/fdcan.c
 src-$(CONFIG_CANSERIAL) += $(canbus-src-y) generic/canbus.c stm32/chipid.c
+# The identity a serial mux build answers a scan with: that build is neither a
+# USB nor a CAN build, so its chipid.c is asked for here.
+src-$(CONFIG_MUX_SERIAL) += stm32/chipid.c
 
 # Flash rules
 flash: $(OUT)katapult.bin
